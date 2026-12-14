@@ -13,6 +13,13 @@ concurrency:
   group: keep-alive
   cancel-in-progress: false
 
+# GitHub はリポジトリに60日間活動がないと schedule トリガーのワークフローを自動停止する。
+# 対策として、実行のたびに自分自身を enable API で有効化し直し、非活動タイマーをリセットする。
+# （2026-11-08 に disabled_inactivity で停止した実績あり）
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   wake:
     runs-on: ubuntu-latest
@@ -33,3 +40,12 @@ jobs:
         env:
           STREAMLIT_APP_URL: ${{ vars.STREAMLIT_APP_URL }}
         run: python scripts/keep_alive.py
+
+      - name: Reset the 60-day inactivity timer
+        # アプリ訪問が失敗しても、ワークフロー自体が止まらないようにタイマーだけはリセットする
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method PUT "repos/${{ github.repository }}/actions/workflows/keep-alive.yml/enable"
+          echo "workflow re-enabled (inactivity timer reset)"
